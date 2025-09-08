@@ -1,0 +1,461 @@
+<!DOCTYPE html>
+<html lang="ro">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Eco Tracker & Achievements</title>
+    <!-- PWA Manifest -->
+    <link rel="manifest" href=""> <!-- Href will be set dynamically -->
+    <meta name="theme-color" content="#22c55e"/>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.2/dist/confetti.browser.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f0fdf4; /* Light green background */
+        }
+        .task { cursor: grab; touch-action: none; }
+        .task:active { cursor: grabbing; }
+        .task:focus-visible { outline: 2px solid #2563eb; outline-offset: 2px; border-radius: 0.5rem; }
+        .column-body { min-height: 200px; }
+        .dragging { opacity: 0.5; transform: rotate(3deg); }
+        .drag-over { border-style: dashed; border-color: #16a34a; }
+        .badge { filter: grayscale(1); opacity: 0.5; transition: all 0.3s ease; }
+        .badge.unlocked { filter: grayscale(0); opacity: 1; transform: scale(1.1); }
+        #auth-status.logged-out { color: #ef4444; }
+        #auth-status.logged-in { color: #16a34a; }
+        .btn-primary {
+            @apply bg-green-600 text-white font-semibold py-3 px-6 rounded-lg hover:bg-green-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-green-500 transition-transform transform hover:scale-105;
+        }
+        .btn-secondary {
+             @apply bg-white text-gray-700 border border-gray-300 font-semibold py-3 px-6 rounded-lg hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-green-500 transition-transform transform hover:scale-105;
+        }
+        .tooltip {
+            position: relative;
+            display: inline-block;
+        }
+        .tooltip .tooltiptext {
+            visibility: hidden;
+            width: 220px;
+            background-color: #555;
+            color: #fff;
+            text-align: center;
+            border-radius: 6px;
+            padding: 5px;
+            position: absolute;
+            z-index: 1;
+            bottom: 125%;
+            left: 50%;
+            margin-left: -110px;
+            opacity: 0;
+            transition: opacity 0.3s;
+        }
+        .tooltip:hover .tooltiptext, .tooltip:focus-visible .tooltiptext {
+            visibility: visible;
+            opacity: 1;
+        }
+    </style>
+</head>
+<body class="text-gray-800">
+
+    <!-- Auth Screen -->
+    <div id="authScreen" class="container mx-auto p-4 md:p-8 text-center min-h-screen flex flex-col justify-center items-center">
+        <div class="max-w-md w-full">
+            <div class="flex justify-center items-center gap-3 mb-4">
+                <svg width="48" height="48" viewBox="0 0 24 24" class="text-green-600"><path fill="currentColor" d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10s10-4.48 10-10S17.52 2 12 2zm-2 15l-4-4l1.41-1.41L10 12.17l6.59-6.59L18 7l-8 8z"></path></svg>
+                <h1 class="text-4xl md:text-5xl font-bold text-green-800">Eco Tracker</h1>
+            </div>
+            <p class="text-green-700 mt-2 mb-8">Conectează-te pentru a-ți salva progresul.</p>
+            <div class="space-y-4">
+                <button id="googleLoginBtn" class="btn-secondary w-full flex items-center justify-center gap-3">
+                    <svg class="w-6 h-6" viewBox="0 0 48 48"><path fill="#FFC107" d="M43.611 20.083H42V20H24v8h11.303c-1.649 4.657-6.08 8-11.303 8c-6.627 0-12-5.373-12-12s5.373-12 12-12c3.059 0 5.842 1.154 7.961 3.039l5.657-5.657C34.046 6.053 29.268 4 24 4C12.955 4 4 12.955 4 24s8.955 20 20 20s20-8.955 20-20c0-1.341-.138-2.65-.389-3.917z"></path><path fill="#FF3D00" d="m6.306 14.691l6.571 4.819C14.655 15.108 18.961 12 24 12c3.059 0 5.842 1.154 7.961 3.039l5.657-5.657C34.046 6.053 29.268 4 24 4C16.318 4 9.656 8.337 6.306 14.691z"></path><path fill="#4CAF50" d="m24 44c5.166 0 9.86-1.977 13.409-5.192l-6.19-5.238C29.211 35.091 26.715 36 24 36c-5.223 0-9.605-3.657-11.127-8.544l-6.522 5.025C9.505 39.556 16.227 44 24 44z"></path><path fill="#1976D2" d="M43.611 20.083H42V20H24v8h11.303c-.792 2.237-2.231 4.166-4.087 5.571l6.19 5.238C42.021 35.826 44 30.221 44 24c0-1.341-.138-2.65-.389-3.917z"></path></svg>
+                    Continuă cu Google
+                </button>
+                 <button id="anonLoginBtn" class="text-gray-500 hover:text-green-600 transition">Continuă ca vizitator</button>
+            </div>
+        </div>
+    </div>
+    
+    <!-- Main App -->
+    <div id="appScreen" class="container mx-auto p-4 md:p-8 hidden">
+        <div id="anon-warning" class="hidden bg-yellow-100 border-l-4 border-yellow-500 text-yellow-700 p-4 mb-6" role="alert">
+            <p class="font-bold">Atenție!</p>
+            <p>Navigați ca vizitator. Pentru a vă salva permanent progresul, vă recomandăm să vă conectați cu un cont Google.</p>
+        </div>
+        <header class="flex flex-wrap justify-between items-center mb-8">
+             <div class="flex items-center gap-3">
+                <svg width="40" height="40" viewBox="0 0 24 24" class="text-green-600"><path fill="currentColor" d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10s10-4.48 10-10S17.52 2 12 2zm-2 15l-4-4l1.41-1.41L10 12.17l6.59-6.59L18 7l-8 8z"></path></svg>
+                <h1 class="text-3xl md:text-4xl font-bold text-green-800">Eco Tracker</h1>
+            </div>
+            <div id="user-controls" class="flex items-center gap-4 mt-4 sm:mt-0">
+                 <span id="auth-status" class="font-semibold text-sm"></span>
+                 <button id="logoutBtn" class="btn-secondary py-2 px-4 text-sm">Deconectare</button>
+            </div>
+        </header>
+
+        <div class="max-w-lg mx-auto bg-white p-6 rounded-xl shadow-md mb-12">
+            <h2 class="text-2xl font-semibold mb-4 text-gray-800">Adaugă un Obiectiv Nou</h2>
+            <form id="taskForm" class="flex flex-col sm:flex-row gap-4">
+                <input type="text" id="taskInput" placeholder="Ex: Cumpără haine second-hand..." class="flex-grow p-4 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 transition" required>
+                <button type="submit" class="btn-primary">
+                    Adaugă Obiectiv
+                </button>
+            </form>
+        </div>
+
+        <main id="kanban-board" class="grid grid-cols-1 md:grid-cols-3 gap-6 md:gap-8">
+            <div id="obiective" class="bg-white rounded-xl shadow-md"><div class="p-4 border-b-2 border-teal-500"><h3 class="text-xl font-semibold text-gray-800 flex items-center gap-2"><span class="bg-teal-100 text-teal-700 px-2 py-1 rounded-full text-sm font-bold">Obiective Eco</span><span id="obiective-count" class="text-gray-500 font-medium">0</span></h3></div><div class="p-4 column-body" data-status="obiective"></div></div>
+            <div id="incurs" class="bg-white rounded-xl shadow-md"><div class="p-4 border-b-2 border-amber-500"><h3 class="text-xl font-semibold text-gray-800 flex items-center gap-2"><span class="bg-amber-100 text-amber-700 px-2 py-1 rounded-full text-sm font-bold">În Curs</span><span id="incurs-count" class="text-gray-500 font-medium">0</span></h3></div><div class="p-4 column-body" data-status="incurs"></div></div>
+            <div id="stabilit" class="bg-white rounded-xl shadow-md"><div class="p-4 border-b-2 border-green-500"><h3 class="text-xl font-semibold text-gray-800 flex items-center gap-2"><span class="bg-green-100 text-green-700 px-2 py-1 rounded-full text-sm font-bold">Obicei Stabilit</span><span id="stabilit-count" class="text-gray-500 font-medium">0</span></h3></div><div class="p-4 column-body" data-status="stabilit"></div></div>
+        </main>
+        
+        <section class="mt-12 grid grid-cols-1 lg:grid-cols-2 gap-8">
+            <div class="bg-white p-6 rounded-xl shadow-md"><h2 class="text-2xl font-semibold mb-4 text-gray-800">Statistici Personale</h2><canvas id="progressChart"></canvas></div>
+            <div class="bg-white p-6 rounded-xl shadow-md"><h2 class="text-2xl font-semibold mb-4 text-gray-800">Gamification</h2><div class="text-center mb-4"><span class="text-lg font-medium text-gray-600">Streak Curent:</span><span id="streak-count" class="text-3xl font-bold text-orange-500 ml-2">0</span><div class="tooltip inline-block ml-2" tabindex="0"><svg class="w-5 h-5 text-gray-400" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7-4a1 1 0 11-2 0 1 1 0 012 0zM9 9a1 1 0 000 2v3a1 1 0 001 1h1a1 1 0 100-2v-3a1 1 0 00-1-1H9z" clip-rule="evenodd"></path></svg><span class="tooltiptext">Completează cel puțin un obicei în fiecare zi pentru a menține și crește streak-ul!</span></div></div><div id="streak-motivation" class="text-center text-green-700 font-medium h-6 mb-4"></div><h3 class="text-xl font-semibold mb-4 text-gray-700">Badge-uri Deblocate</h3><div id="badges-container" class="flex flex-wrap gap-4 justify-center"></div></div>
+        </section>
+
+        <section class="mt-12 bg-white p-6 rounded-xl shadow-md">
+            <h2 class="text-2xl font-semibold mb-4 text-gray-800">Dashboard Comunitar</h2>
+            <div id="community-stats" class="grid grid-cols-1 md:grid-cols-2 gap-8 items-start">
+                 <div class="text-center">
+                    <h3 class="text-lg text-gray-600">Total Obiceiuri Stabilitate</h3>
+                    <p id="community-total" class="text-5xl font-bold text-green-600 my-2">0</p>
+                    <p class="text-sm text-gray-500">Fii parte din schimbare!</p>
+                 </div>
+                 <div>
+                    <h3 class="text-lg text-center font-semibold text-gray-700 mb-4">🏆 Top 5 Eco Eroi</h3>
+                    <ul id="leaderboard" class="space-y-2">
+                        <!-- Leaderboard will be populated here -->
+                    </ul>
+                 </div>
+            </div>
+        </section>
+
+        <section class="mt-12 bg-white p-6 rounded-xl shadow-md">
+             <h2 class="text-2xl font-semibold mb-4 text-gray-800">Instrumente Utile</h2>
+             <div class="flex flex-col sm:flex-row gap-4">
+                <button id="shareBtn" class="btn-secondary flex-1">Partajează Progresul</button>
+                <button id="notifyBtn" class="btn-secondary flex-1">Activează Notificări</button>
+             </div>
+        </section>
+        
+        <!-- Premium Section -->
+        <section class="mt-12 bg-gradient-to-r from-green-500 to-teal-500 text-white p-8 rounded-xl shadow-lg text-center">
+            <h2 class="text-3xl font-bold mb-4">Deblochează Eco Tracker Premium! ✨</h2>
+            <p class="mb-6 max-w-2xl mx-auto">Obține acces la statistici avansate, teme personalizate și multe altele pentru a-ți accelera călătoria spre un stil de viață sustenabil.</p>
+            <button id="premiumBtn" class="bg-white text-green-600 font-bold py-3 px-8 rounded-full hover:bg-green-50 transition-transform transform hover:scale-105 shadow-md">Află mai multe</button>
+        </section>
+    
+        <!-- Resources Section -->
+        <section id="resources" class="mt-12 bg-white p-6 rounded-xl shadow-md">
+            <h2 class="text-2xl font-semibold mb-6 text-gray-800 text-center">Resurse Eco Recomandate</h2>
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-6 text-center">
+                <div class="p-4 border rounded-lg">
+                    <h3 class="font-semibold text-lg mb-2">Modă Sustenabilă</h3>
+                    <p class="text-gray-600 text-sm mb-4">Descoperă branduri care pun planeta pe primul loc.</p>
+                    <a href="#" class="text-green-600 hover:underline font-medium">Vezi Branduri</a>
+                </div>
+                <div class="p-4 border rounded-lg">
+                    <h3 class="font-semibold text-lg mb-2">Magazine Zero-Waste</h3>
+                    <p class="text-gray-600 text-sm mb-4">Găsește alternative fără plastic pentru produsele de zi cu zi.</p>
+                    <a href="#" class="text-green-600 hover:underline font-medium">Găsește Magazine</a>
+                </div>
+                <div class="p-4 border rounded-lg">
+                    <h3 class="font-semibold text-lg mb-2">Educație Climatică</h3>
+                    <p class="text-gray-600 text-sm mb-4">Învață mai multe despre impactul acțiunilor tale.</p>
+                    <a href="#" class="text-green-600 hover:underline font-medium">Citește Articole</a>
+                </div>
+            </div>
+        </section>
+    
+        <!-- Support Section -->
+        <footer class="mt-12 py-8 text-center">
+            <p class="text-gray-600 mb-4">Îți place Eco Tracker? Susține dezvoltarea aplicației cu o donație.</p>
+            <a href="https://www.buymeacoffee.com/your-username" target="_blank" rel="noopener noreferrer" class="inline-block btn-secondary py-2 px-5">Cumpără-mi o cafea ☕</a>
+        </footer>
+        
+        <div id="editModal" class="fixed inset-0 bg-gray-600 bg-opacity-50 h-full w-full hidden z-40"><div class="relative top-20 mx-auto p-5 border w-96 shadow-lg rounded-md bg-white"><div class="mt-3 text-center"><h3 class="text-lg leading-6 font-medium text-gray-900">Editează Obiectiv</h3><div class="mt-2 px-7 py-3"><input type="text" id="editInput" class="w-full p-2 border border-gray-300 rounded-md"><input type="hidden" id="editTaskId"></div><div class="items-center px-4 py-3"><button id="saveEdit" class="btn-primary w-full">Salvează</button><button id="closeModal" class="mt-2 btn-secondary w-full">Anulează</button></div></div></div></div>
+
+        <!-- Premium Modal -->
+        <div id="premiumModal" class="fixed inset-0 bg-gray-800 bg-opacity-75 h-full w-full flex items-center justify-center hidden z-50">
+            <div class="relative p-8 border max-w-2xl w-full mx-4 shadow-2xl rounded-2xl bg-white text-center">
+                <button id="closePremiumModal" class="absolute top-4 right-4 text-gray-400 hover:text-gray-800">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+                </button>
+                <h3 class="text-3xl font-bold text-green-800 mb-4">Eco Tracker Premium</h3>
+                <p class="text-gray-600 mb-8">Următoarele funcționalități sunt în dezvoltare și vor fi disponibile în curând pentru a te ajuta să îți atingi obiectivele eco:</p>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-6 text-left">
+                    <div class="flex items-start gap-4 p-4 bg-green-50 rounded-lg">
+                        <span class="text-2xl">📊</span>
+                        <div>
+                            <h4 class="font-semibold text-lg">Statistici Avansate</h4>
+                            <p class="text-gray-600 text-sm">Vizualizează progresul pe termen lung și identifică tipare în obiceiurile tale.</p>
+                        </div>
+                    </div>
+                     <div class="flex items-start gap-4 p-4 bg-green-50 rounded-lg">
+                        <span class="text-2xl">🎨</span>
+                        <div>
+                            <h4 class="font-semibold text-lg">Teme Vizuale</h4>
+                            <p class="text-gray-600 text-sm">Personalizează aspectul aplicației cu teme inspirate din natură.</p>
+                        </div>
+                    </div>
+                     <div class="flex items-start gap-4 p-4 bg-green-50 rounded-lg">
+                        <span class="text-2xl">👥</span>
+                        <div>
+                            <h4 class="font-semibold text-lg">Grupuri de Prieteni</h4>
+                            <p class="text-gray-600 text-sm">Creează clasamente private și concurează amical cu prietenii tăi.</p>
+                        </div>
+                    </div>
+                    <div class="flex items-start gap-4 p-4 bg-green-50 rounded-lg">
+                        <span class="text-2xl">💾</span>
+                        <div>
+                            <h4 class="font-semibold text-lg">Backup & Export</h4>
+                            <p class="text-gray-600 text-sm">Salvează-ți datele în siguranță și exportă-le oricând dorești.</p>
+                        </div>
+                    </div>
+                </div>
+                <p class="mt-8 text-gray-700 font-medium">Vom anunța când aceste funcționalități vor fi disponibile!</p>
+            </div>
+        </div>
+    </div>
+    
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+        import { getAuth, onAuthStateChanged, signInAnonymously, signInWithPopup, GoogleAuthProvider, signOut, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+        import { getFirestore, collection, doc, addDoc, onSnapshot, updateDoc, deleteDoc, setDoc, serverTimestamp, query, orderBy, limit } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+        // --- PWA SETUP (DYNAMIC MANIFEST) ---
+        const manifest = {"name":"Eco Tracker & Achievements","short_name":"EcoTracker","start_url":".","display":"standalone","background_color":"#f0fdf4","theme_color":"#22c55e","description":"Monitorizează-ți obiceiurile eco.","icons":[{"src":"https://placehold.co/192x192/22c55e/ffffff?text=Eco","sizes":"192x192","type":"image/png"},{"src":"https://placehold.co/512x512/22c55e/ffffff?text=Eco","sizes":"512x512","type":"image/png"}]};
+        const manifestURL = URL.createObjectURL(new Blob([JSON.stringify(manifest)], {type: 'application/json'}));
+        document.querySelector('link[rel="manifest"]').setAttribute('href', manifestURL);
+        
+        // --- FIREBASE SETUP ---
+        // !!! IMPORTANT FOR PRODUCTION !!!
+        // Create a Firebase project and replace these placeholder values with your actual config.
+        const firebaseConfig = typeof __firebase_config !== 'undefined' 
+            ? JSON.parse(__firebase_config) 
+            : { 
+                apiKey: "YOUR_API_KEY", 
+                authDomain: "YOUR_PROJECT_ID.firebaseapp.com", 
+                projectId: "YOUR_PROJECT_ID",
+                storageBucket: "YOUR_PROJECT_ID.appspot.com",
+                messagingSenderId: "YOUR_SENDER_ID",
+                appId: "YOUR_APP_ID"
+              };
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+        const app = initializeApp(firebaseConfig);
+        const auth = getAuth(app);
+        const db = getFirestore(app);
+        const googleProvider = new GoogleAuthProvider();
+
+        // --- GLOBAL & DOM ---
+        let tasks = [], gamificationData = {}, currentUser = null, draggedTask = null, progressChart = null;
+        let unsub = { tasks: null, gamification: null, community: null, leaderboard: null };
+        const authScreen = document.getElementById('authScreen'), appScreen = document.getElementById('appScreen'), googleLoginBtn = document.getElementById('googleLoginBtn'), anonLoginBtn = document.getElementById('anonLoginBtn'), logoutBtn = document.getElementById('logoutBtn'), authStatusEl = document.getElementById('auth-status'), taskForm = document.getElementById('taskForm'), taskInput = document.getElementById('taskInput'), columns = document.querySelectorAll('.column-body'), editModal = document.getElementById('editModal'), editInput = document.getElementById('editInput'), editTaskId = document.getElementById('editTaskId'), saveEditBtn = document.getElementById('saveEdit'), closeModalBtn = document.getElementById('closeModal'), shareBtn = document.getElementById('shareBtn'), notifyBtn = document.getElementById('notifyBtn'), kanbanBoard = document.getElementById('kanban-board'), anonWarning = document.getElementById('anon-warning');
+        const badges = {'first_step':{name:'Primul Pas',icon:'🌱'},'eco_starter':{name:'Eco Starter',icon:'🌳'},'planet_hero':{name:'Eroul Planetei',icon:'🌍'},'habit_master':{name:'Maestrul Obiceiurilor',icon:'🌟'}};
+        const premiumBtn = document.getElementById('premiumBtn');
+        const premiumModal = document.getElementById('premiumModal');
+        const closePremiumModal = document.getElementById('closePremiumModal');
+
+
+        // --- AUTH LOGIC ---
+        googleLoginBtn.addEventListener('click', () => signInWithPopup(auth, googleProvider).catch(err => console.error("Google sign-in error", err)));
+        anonLoginBtn.addEventListener('click', () => signInAnonymously(auth).catch(err => console.error("Anon sign-in error", err)));
+        logoutBtn.addEventListener('click', () => signOut(auth));
+
+        onAuthStateChanged(auth, user => {
+            if (user) {
+                currentUser = user;
+                authScreen.classList.add('hidden');
+                appScreen.classList.remove('hidden');
+                authStatusEl.textContent = user.isAnonymous ? "Vizitator" : user.displayName || user.email;
+                authStatusEl.className = 'font-semibold logged-in';
+                anonWarning.classList.toggle('hidden', !user.isAnonymous); // Show warning for anonymous users
+                setupListeners();
+            } else {
+                currentUser = null;
+                appScreen.classList.add('hidden');
+                authScreen.classList.remove('hidden');
+                Object.values(unsub).forEach(u => u && u()); 
+                if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                    signInWithCustomToken(auth, __initial_auth_token).catch(err => console.error("Token sign-in failed", err));
+                }
+            }
+        });
+        
+        // --- DATA LISTENERS (CLIENT IS READ-ONLY FOR PUBLIC/GAMIFICATION DATA) ---
+        function setupListeners() {
+            if (!currentUser) return;
+            // User can write to their own tasks
+            const userRoot = `artifacts/${appId}/users/${currentUser.uid}`;
+            unsub.tasks = onSnapshot(query(collection(db, `${userRoot}/tasks`)), snap => { tasks = snap.docs.map(doc => ({ id: doc.id, ...doc.data() })); renderTasks(); updateChart(); });
+            
+            // Gamification data is now read-only from the client. Cloud Functions handle writes.
+            unsub.gamification = onSnapshot(doc(db, `${userRoot}/gamification/stats`), doc => { gamificationData = doc.exists() ? doc.data() : { unlockedBadges: [], completionHistory: [] }; updateGamificationUI(); });
+            
+            // Public data is read-only.
+            const publicRoot = `artifacts/${appId}/public/data`;
+            unsub.community = onSnapshot(doc(db, `${publicRoot}/community/stats`), doc => { document.getElementById('community-total').textContent = (doc.exists() ? doc.data().totalHabitsEstablished : 0).toLocaleString('ro-RO'); });
+            unsub.leaderboard = onSnapshot(query(collection(db, `${publicRoot}/leaderboard`), orderBy("score", "desc"), limit(5)), snap => renderLeaderboard(snap.docs));
+        }
+
+        // --- RENDER ---
+        const renderTasks = () => { columns.forEach(c => c.innerHTML = ''); tasks.forEach(task => { const column = document.querySelector(`[data-status=${task.status}]`); if (column) column.appendChild(createTaskElement(task.id, task.text)); }); updateTaskCounts(); };
+        const createTaskElement = (id, text) => {
+            const div = document.createElement('div');
+            div.className = 'task bg-white p-4 mb-4 rounded-lg shadow-sm border flex justify-between items-center transition-transform transform hover:scale-105';
+            div.draggable = true; div.dataset.id = id; div.tabIndex = 0;
+            div.setAttribute('aria-label', `Obiectiv: ${text}. Stare: ${div.parentElement?.dataset.status || 'necunoscută'}. Folosiți săgețile pentru a muta.`);
+            div.innerHTML = `<span class="flex-grow">${text}</span><div class="flex items-center space-x-3 ml-2"><button class="edit-btn" aria-label="Editează obiectivul ${text}"><svg class="w-4 h-4 text-gray-500 hover:text-green-500" fill="currentColor" viewBox="0 0 20 20"><path d="M17.414 2.586a2 2 0 00-2.828 0L7 10.172V13h2.828l7.586-7.586a2 2 0 000-2.828zM5 12V7a2 2 0 012-2h2.586l-4 4H5zM3 17a2 2 0 012-2h12a2 2 0 01-2 2H5a2 2 0 01-2-2z"></path></svg></button><button class="delete-btn" aria-label="Șterge obiectivul ${text}"><svg class="w-4 h-4 text-gray-500 hover:text-red-500" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M9 2a1 1 0 00-.894.553L7.382 4H4a1 1 0 000 2v10a2 2 0 002 2h8a2 2 0 002-2V6a1 1 0 100-2h-3.382l-.724-1.447A1 1 0 0011 2H9zM7 8a1 1 0 012 0v6a1 1 0 11-2 0V8zm4 0a1 1 0 012 0v6a1 1 0 11-2 0V8z" clip-rule="evenodd"></path></svg></button></div>`;
+            div.querySelector('.edit-btn').onclick = () => { editTaskId.value = id; editInput.value = text; editModal.classList.remove('hidden'); editInput.focus(); };
+            div.querySelector('.delete-btn').onclick = () => deleteDoc(doc(db, `artifacts/${appId}/users/${currentUser.uid}/tasks`, id));
+            div.addEventListener('dragstart', e => { draggedTask = e.target; setTimeout(() => e.target.classList.add('dragging'), 0); });
+            div.addEventListener('dragend', () => { draggedTask.classList.remove('dragging'); draggedTask = null; });
+            return div;
+        };
+        const updateTaskCounts = () => { ['obiective', 'incurs', 'stabilit'].forEach(s => document.getElementById(`${s}-count`).textContent = tasks.filter(t=>t.status===s).length); };
+        const renderLeaderboard = (docs) => {
+            const list = document.getElementById('leaderboard');
+            list.innerHTML = '';
+            if (docs.length === 0) { list.innerHTML = `<li class="text-center text-gray-500">Fii primul care stabilește un obicei!</li>`; return; }
+            docs.forEach((doc, index) => {
+                const data = doc.data();
+                const li = document.createElement('li');
+                li.className = 'flex items-center justify-between p-2 rounded-lg';
+                li.innerHTML = `<div class="flex items-center gap-3"><span class="font-bold text-gray-500 w-6">${index+1}.</span><span>${data.displayName || 'Utilizator Anonim'}</span></div><span class="font-bold text-green-600">${data.score}</span>`;
+                list.appendChild(li);
+            });
+        };
+
+        // --- CRUD & DRAG/KEYBOARD (Client only writes to its own tasks) ---
+        taskForm.addEventListener('submit', async e => { e.preventDefault(); const text = taskInput.value.trim(); if (text && currentUser) { await addDoc(collection(db, `artifacts/${appId}/users/${currentUser.uid}/tasks`), { text, status: 'obiective', createdAt: serverTimestamp() }); taskInput.value = ''; } });
+        saveEditBtn.addEventListener('click', async () => { const newText = editInput.value.trim(); if (newText) { await updateDoc(doc(db, `artifacts/${appId}/users/${currentUser.uid}/tasks`, editTaskId.value), { text: newText }); closeModalBtn.click(); } });
+        closeModalBtn.addEventListener('click', () => editModal.classList.add('hidden'));
+        editInput.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); saveEditBtn.click(); } });
+        
+        // No debounce needed as we are only doing one write per action now.
+        async function updateTaskStatus(taskId, newStatus, taskElement) {
+            // The client's only job is to update its own task's status.
+            // The Cloud Function will handle all consequential updates (gamification, leaderboards).
+             await updateDoc(doc(db, `artifacts/${appId}/users/${currentUser.uid}/tasks`, taskId), { status: newStatus });
+             if (newStatus === 'stabilit') {
+                 const rect = taskElement.getBoundingClientRect();
+                 confetti({ particleCount: 150, spread: 90, origin: { x: (rect.left + rect.width / 2) / window.innerWidth, y: (rect.top + rect.height / 2) / window.innerHeight }, colors: ['#4ade80', '#84cc16', '#22c55e'] });
+             }
+        }
+
+        async function moveTask(taskId, direction) {
+            const statuses = ['obiective', 'incurs', 'stabilit'];
+            const task = tasks.find(t => t.id === taskId);
+            if (!task) return;
+            const currentIndex = statuses.indexOf(task.status);
+            const newIndex = currentIndex + direction;
+            if (newIndex >= 0 && newIndex < statuses.length) {
+                const newStatus = statuses[newIndex];
+                const taskElement = document.querySelector(`.task[data-id="${taskId}"]`);
+                updateTaskStatus(taskId, newStatus, taskElement);
+            }
+        }
+        kanbanBoard.addEventListener('keydown', e => {
+            if (e.target.classList.contains('task') && (e.key === 'ArrowRight' || e.key === 'ArrowLeft')) {
+                e.preventDefault();
+                moveTask(e.target.dataset.id, e.key === 'ArrowRight' ? 1 : -1);
+            }
+        });
+        columns.forEach(column => {
+            column.addEventListener('dragover', e => { e.preventDefault(); if(draggedTask) column.classList.add('drag-over'); });
+            column.addEventListener('dragleave', () => column.classList.remove('drag-over'));
+            column.addEventListener('drop', e => {
+                e.preventDefault(); column.classList.remove('drag-over'); if (!draggedTask) return;
+                const taskId = draggedTask.dataset.id; const task = tasks.find(t => t.id === taskId); const newStatus = column.dataset.status;
+                if (task && task.status !== newStatus) {
+                    updateTaskStatus(taskId, newStatus, draggedTask);
+                }
+            });
+        });
+
+        // --- CHART & GAMIFICATION (UI READ-ONLY) ---
+        const initChart = () => { const ctx = document.getElementById('progressChart').getContext('2d'); progressChart = new Chart(ctx, {type:'doughnut',data:{labels:['Obiective','În Curs','Stabilit'],datasets:[{data:[0,0,0],backgroundColor:['#38bdf8','#f59e0b','#22c55e'],hoverOffset:4}]},options:{responsive:true,maintainAspectRatio:false}}); };
+        const updateChart = () => { if (!progressChart) return; progressChart.data.datasets[0].data = [tasks.filter(t=>t.status==='obiective').length, tasks.filter(t=>t.status==='incurs').length, tasks.filter(t=>t.status==='stabilit').length]; progressChart.update(); };
+        
+        const calculateStreak = (history) => {
+            if (!history || history.length === 0) return 0;
+            const uniqueDates = [...new Set(history.map(ts => new Date(ts.seconds * 1000).setHours(0,0,0,0)))].sort((a,b) => b-a);
+            let streak = 0;
+            const today = new Date().setHours(0,0,0,0);
+            const yesterday = new Date(); yesterday.setDate(yesterday.getDate() - 1);
+            const yesterdayStart = yesterday.setHours(0,0,0,0);
+            
+            if (uniqueDates[0] !== today && uniqueDates[0] !== yesterdayStart) return 0;
+            if (uniqueDates.includes(today) || uniqueDates.includes(yesterdayStart)) {
+                streak = 1;
+                for (let i = 0; i < uniqueDates.length - 1; i++) {
+                    const current = uniqueDates[i];
+                    const next = uniqueDates[i+1];
+                    const dayDiff = (current - next) / (1000 * 60 * 60 * 24);
+                    if (dayDiff === 1) streak++; else break;
+                }
+            }
+            return streak;
+        };
+        
+        const updateGamificationUI = () => {
+            const container = document.getElementById('badges-container');
+            const streak = calculateStreak(gamificationData.completionHistory);
+            container.innerHTML = '';
+            Object.entries(badges).forEach(([id, badge]) => {
+                const isUnlocked = (gamificationData.unlockedBadges || []).includes(id);
+                const el = document.createElement('div');
+                el.className = `badge p-3 rounded-full bg-gray-200 text-4xl text-center ${isUnlocked ? 'unlocked' : ''}`;
+                el.title = badge.name; el.innerHTML = `<span>${badge.icon}</span>`;
+                container.appendChild(el);
+            });
+            document.getElementById('streak-count').textContent = `${streak} zile`;
+            const motivationEl = document.getElementById('streak-motivation');
+            if(streak > 30) motivationEl.textContent = "Incredibil! Ești un maestru al obiceiurilor!";
+            else if(streak > 7) motivationEl.textContent = "Super! O săptămână întreagă de progres!";
+            else if(streak > 2) motivationEl.textContent = "Bravo! Ai menținut streak-ul!";
+            else motivationEl.textContent = "";
+        };
+
+        // --- UTILITIES & MODALS ---
+        notifyBtn.addEventListener('click', () => { if (!('Notification' in window)) return; Notification.requestPermission().then(p => { if (p === 'granted') { new Notification('Eco Tracker', { body: 'Super! Vei primi notificări. 🌱', icon: 'https://placehold.co/192x192/22c55e/ffffff?text=Eco' }); } }); });
+        shareBtn.addEventListener('click', async () => { const count = tasks.filter(t => t.status === 'stabilit').length, text = `Am stabilit ${count} obiceiuri eco cu aplicația Eco Tracker! 🌱🌍`; if (navigator.share) { await navigator.share({ title: 'Progresul meu Eco Tracker', text }).catch(console.error); } else { navigator.clipboard.writeText(text).then(() => alert('Progres copiat!')); } });
+        
+        premiumBtn.addEventListener('click', () => {
+            premiumModal.classList.remove('hidden');
+        });
+
+        closePremiumModal.addEventListener('click', () => {
+            premiumModal.classList.add('hidden');
+        });
+
+        premiumModal.addEventListener('click', (e) => {
+            // Close modal if backdrop is clicked
+            if (e.target === premiumModal) {
+                premiumModal.classList.add('hidden');
+            }
+        });
+
+        document.addEventListener('DOMContentLoaded', initChart);
+    </script>
+     <script>
+        // --- PWA SERVICE WORKER REGISTRATION ---
+        if ('serviceWorker' in navigator) {
+            window.addEventListener('load', () => {
+                navigator.serviceWorker.register('./service-worker.js')
+                    .then(registration => {
+                        console.log('ServiceWorker registration successful with scope: ', registration.scope);
+                    })
+                    .catch(err => {
+                        console.log('ServiceWorker registration failed: ', err);
+                    });
+            });
+        }
+    </script>
+</body>
+</html>
+
+
